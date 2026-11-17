@@ -12,6 +12,7 @@ LogManagerPage::LogManagerPage(QWidget *parent)
     : QWidget(parent)
 {
     ui.setupUi(this);
+    ui.textEditLog->setReadOnly(true);
     LogWidgets::installLogContextMenu(ui.textEditLog);
     refreshLogDisplay();
 
@@ -28,20 +29,36 @@ LogManagerPage::~LogManagerPage()
 
 void LogManagerPage::refreshLogDisplay()
 {
-    if (!LogWidgets::instance())
+    LogWidgets* logger = LogWidgets::instance();
+    if (!logger)
         return;
 
-    const QStringList entries = LogWidgets::instance()->entries();
+    const QStringList entries = logger->entries();
+    const quint64 total = logger->totalWritten();
 
-    // 追加新条目；若日志被清空/截断则整体重建
-    if (entries.size() < m_displayedCount) {
+    // 日志被清空（累计计数归零）时整体重建
+    if (total < m_displayedSequence) {
         ui.textEditLog->clear();
-        m_displayedCount = 0;
+        m_displayedSequence = 0;
     }
-    for (int i = m_displayedCount; i < entries.size(); ++i) {
-        ui.textEditLog->append(entries.at(i));
+
+    const quint64 pending = total - m_displayedSequence;
+    if (pending == 0)
+        return;
+
+    if (pending > quint64(entries.size())) {
+        // 新增日志已超出缓冲区容量，无法逐条补齐，按当前缓冲区整体重建
+        ui.textEditLog->clear();
+        for (const QString& entry : entries)
+            LogWidgets::appendAndFollow(ui.textEditLog, entry,
+                                        LogWidgets::MAX_ENTRIES);
+    } else {
+        // 缓冲区未满：只需追加本次新增的日志
+        for (int i = entries.size() - int(pending); i < entries.size(); ++i)
+            LogWidgets::appendAndFollow(ui.textEditLog, entries.at(i),
+                                        LogWidgets::MAX_ENTRIES);
     }
-    m_displayedCount = entries.size();
+    m_displayedSequence = total;
 }
 
 void LogManagerPage::on_btnClearLog_clicked()

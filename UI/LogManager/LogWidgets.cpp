@@ -3,6 +3,10 @@
 #include <QAction>
 #include <QKeySequence>
 #include <QMenu>
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QTextEdit>
 
 LogWidgets* LogWidgets::s_instance = nullptr;
@@ -12,6 +16,7 @@ LogWidgets::LogWidgets(QWidget* parent)
     : QWidget(parent)
 {
     ui.setupUi(this);
+    ui.textEditLog->setReadOnly(true);
     installLogContextMenu(ui.textEditLog);
 }
 
@@ -50,6 +55,7 @@ void LogWidgets::log(Level level, const QString& message, Source source)
              s_currentUser,
              message);
 
+    ++m_totalWritten;
     m_entries.append(entry);
     if (m_entries.size() > MAX_ENTRIES) {
         m_entries.removeFirst();
@@ -63,10 +69,20 @@ QStringList LogWidgets::entries() const
     return m_entries;
 }
 
-void LogWidgets::clear()
+quint64 LogWidgets::totalWritten() const
 {
     QMutexLocker locker(&m_mutex);
-    m_entries.clear();
+    return m_totalWritten;
+}
+
+void LogWidgets::clear()
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        m_entries.clear();
+        m_totalWritten = 0;
+    }
+    ui.textEditLog->clear();
 }
 
 QString LogWidgets::levelToString(Level level)
@@ -94,8 +110,33 @@ void LogWidgets::appendLog(Level level, const QString& timestamp,
                            const QString& message, Source source)
 {
     Q_UNUSED(level);
-    ui.textEditLog->append(QString("[%1] [%2] [%3] %4")
-        .arg(timestamp, sourceToString(source), s_currentUser, message));
+    appendAndFollow(ui.textEditLog,
+        QString("[%1] [%2] [%3] %4")
+            .arg(timestamp, sourceToString(source), s_currentUser, message),
+        MAX_ENTRIES);
+}
+
+void LogWidgets::appendAndFollow(QTextEdit* edit, const QString& text,
+                                 int maxBlockCount)
+{
+    if (!edit)
+        return;
+
+    edit->append(text);
+
+    // 限制文档段落数，避免日志无限增长占用内存
+    if (maxBlockCount > 0) {
+        QTextDocument* doc = edit->document();
+        while (doc->blockCount() > maxBlockCount) {
+            QTextCursor cursor(doc->firstBlock());
+            cursor.movePosition(QTextCursor::Start);
+            cursor.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+        }
+    }
+
+    // 无条件粘底：追加后始终滚动到最新内容
+    edit->verticalScrollBar()->setValue(edit->verticalScrollBar()->maximum());
 }
 
 void LogWidgets::installLogContextMenu(QTextEdit* edit)

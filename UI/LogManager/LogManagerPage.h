@@ -22,5 +22,6 @@ private:
 
     Ui::LogManagerPageClass ui;
     QTimer *m_refreshTimer = nullptr;
-    int m_displayedCount = 0;
+    /// @brief 上次刷新时已展示到的累计日志序号（见 LogWidgets::totalWritten）
+    quint64 m_displayedSequence = 0;
 };
