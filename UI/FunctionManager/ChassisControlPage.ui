@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ChassisControlPageClass</class>
+ <widget class="QWidget" name="ChassisControlPageClass">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>820</width>
+    <height>800</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>ChassisControlPage</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item>
+    <widget class="QScrollArea" name="scrollArea">
+     <property name="frameShape">
+      <enum>QFrame::Shape::NoFrame</enum>
+     </property>
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="scrollAreaWidgetContents">
+      <property name="geometry">
+       <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>800</width>
+        <height>780</height>
+       </rect>
+      </property>
+      <layout class="QVBoxLayout" name="verticalLayout_2">
+       <property name="leftMargin">
+        <number>9</number>
+       </property>
+       <property name="topMargin">
+        <number>9</number>
+       </property>
+       <property name="rightMargin">
+        <number>9</number>
+       </property>
+       <property name="bottomMargin">
+        <number>9</number>
+       </property>
+       <property name="spacing">
+        <number>8</number>
+       </property>
+
+       <!-- ====== 两路 LED ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxLed">
+         <property name="title">
+          <string>两路 LED</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Led">
+          <item>
+           <widget class="QCheckBox" name="cb_Led1">
+            <property name="text">
+             <string>LED1</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="cb_Led2">
+            <property name="text">
+             <string>LED2</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Led">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 8路光耦输入 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxOpinput">
+         <property name="title">
+          <string>8路光耦输入</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Opinput">
+          <item>
+           <widget class="QLabel" name="label_Opinput">
+            <property name="text">
+             <string>通道</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QComboBox" name="cmb_Opinput">
+            <item><property name="text"><string>全部</string></property></item>
+            <item><property name="text"><string>CH1</string></property></item>
+            <item><property name="text"><string>CH2</string></property></item>
+            <item><property name="text"><string>CH3</string></property></item>
+            <item><property name="text"><string>CH4</string></property></item>
+            <item><property name="text"><string>CH5</string></property></item>
+            <item><property name="text"><string>CH6</string></property></item>
+            <item><property name="text"><string>CH7</string></property></item>
+            <item><property name="text"><string>CH8</string></property></item>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_Opinput_Read">
+            <property name="text">
+             <string>查看</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Opinput">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 4路温度采集 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxDs18b20">
+         <property name="title">
+          <string>4路温度采集</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Ds18b20">
+          <item>
+           <widget class="QLabel" name="label_Ds18b20">
+            <property name="text">
+             <string>通道</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QComboBox" name="cmb_Ds18b20">
+            <item><property name="text"><string>全部</string></property></item>
+            <item><property name="text"><string>CH1</string></property></item>
+            <item><property name="text"><string>CH2</string></property></item>
+            <item><property name="text"><string>CH3</string></property></item>
+            <item><property name="text"><string>CH4</string></property></item>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_Ds18b20_Read">
+            <property name="text">
+             <string>查看</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Ds18b20">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 8路风扇控制 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxFan">
+         <property name="title">
+          <string>8路风扇控制</string>
+         </property>
+         <layout class="QVBoxLayout" name="verticalLayout_Fan">
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_Fan_All">
+            <item>
+             <widget class="QPushButton" name="btn_Fan_AllOn">
+              <property name="text">
+               <string>全部打开</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btn_Fan_AllOff">
+              <property name="text">
+               <string>全部关闭</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="horizontalSpacer_Fan_All">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_Fan_Ch">
+            <item><widget class="QCheckBox" name="cb_Fan1"><property name="text"><string>FAN1</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan2"><property name="text"><string>FAN2</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan3"><property name="text"><string>FAN3</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan4"><property name="text"><string>FAN4</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan5"><property name="text"><string>FAN5</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan6"><property name="text"><string>FAN6</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan7"><property name="text"><string>FAN7</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_Fan8"><property name="text"><string>FAN8</string></property></widget></item>
+            <item>
+             <spacer name="horizontalSpacer_Fan_Ch">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 2路功率继电器 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxRelay">
+         <property name="title">
+          <string>2路功率继电器</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Relay">
+          <item>
+           <widget class="QCheckBox" name="cb_Relay1">
+            <property name="text">
+             <string>继电器1</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="cb_Relay2">
+            <property name="text">
+             <string>继电器2</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_Relay_Read">
+            <property name="text">
+             <string>查看状态</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Relay">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 2路电流检测 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxCurrent">
+         <property name="title">
+          <string>2路电流检测</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Current">
+          <item>
+           <widget class="QPushButton" name="btn_Volt6">
+            <property name="text">
+             <string>查看6V电流</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_Volt28">
+            <property name="text">
+             <string>查看28V电流</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Current">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== -7.5V输出控制 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxOutput75">
+         <property name="title">
+          <string>-7.5V输出控制</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_Output75">
+          <item>
+           <widget class="QCheckBox" name="cb_Output75">
+            <property name="text">
+             <string>输出 -7.5V</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_Output75">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 7路TTL输出 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxTtlOut">
+         <property name="title">
+          <string>7路TTL输出</string>
+         </property>
+         <layout class="QVBoxLayout" name="verticalLayout_TtlOut">
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_TtlOut_All">
+            <item>
+             <widget class="QPushButton" name="btn_TtlSet_AllHigh">
+              <property name="text">
+               <string>全部高电平</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btn_TtlSet_AllLow">
+              <property name="text">
+               <string>全部低电平</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="horizontalSpacer_TtlOut_All">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_TtlOut_Ch">
+            <item><widget class="QCheckBox" name="cb_TtlOut2"><property name="text"><string>CH2</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut3"><property name="text"><string>CH3</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut4"><property name="text"><string>CH4</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut5"><property name="text"><string>CH5</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut6"><property name="text"><string>CH6</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut7"><property name="text"><string>CH7</string></property></widget></item>
+            <item><widget class="QCheckBox" name="cb_TtlOut8"><property name="text"><string>CH8</string></property></widget></item>
+            <item>
+             <spacer name="horizontalSpacer_TtlOut_Ch">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+       <!-- ====== 3路TTL输入 ====== -->
+       <item>
+        <widget class="QGroupBox" name="groupBoxTtlIn">
+         <property name="title">
+          <string>3路TTL输入</string>
+         </property>
+         <layout class="QHBoxLayout" name="horizontalLayout_TtlIn">
+          <item>
+           <widget class="QLabel" name="label_TtlIn">
+            <property name="text">
+             <string>通道</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QComboBox" name="cmb_TtlIn">
+            <item><property name="text"><string>CH2</string></property></item>
+            <item><property name="text"><string>CH3</string></property></item>
+            <item><property name="text"><string>CH4</string></property></item>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btn_TtlIn_Read">
+            <property name="text">
+             <string>查看</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_TtlIn">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </widget>
+       </item>
+
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <layoutdefault spacing="6" margin="11"/>
+ <resources/>
+ <connections/>
+</ui>

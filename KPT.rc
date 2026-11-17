@@ -1,0 +1,3 @@
+// KPT 应用程序图标资源
+// 将 ico.ico 嵌入 KPT.exe，供 Windows 资源管理器显示程序图标
+IDI_ICON1 ICON DISCARDABLE "Resources\\icons\\ico.ico"

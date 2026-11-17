@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="UI">
+      <UniqueIdentifier>{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\DeviceManager">
+      <UniqueIdentifier>{B2C3D4E5-F6A7-8901-BCDE-F12345678901}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\FunctionManager">
+      <UniqueIdentifier>{C3D4E5F6-A7B8-9012-CDEF-123456789012}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\LogManager">
+      <UniqueIdentifier>{D4E5F6A7-B8C9-0123-DEFA-234567890123}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{E5F6A7B8-C9D0-1234-EFAB-345678901234}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\dev_business">
+      <UniqueIdentifier>{F6A7B8C9-D0E1-2345-FABC-456789012345}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\framing">
+      <UniqueIdentifier>{A7B8C9D0-E1F2-3456-ABCD-567890123456}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\protocol">
+      <UniqueIdentifier>{B8C9D0E1-F2A3-4567-BCDE-678901234567}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\public">
+      <UniqueIdentifier>{C9D0E1F2-A3B4-5678-CDEF-789012345678}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\transport">
+      <UniqueIdentifier>{D0E1F2A3-B4C5-6789-DEFA-890123456789}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\verify">
+      <UniqueIdentifier>{F2A3B4C5-D6E7-8901-FABC-012345678901}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="sqlite">
+      <UniqueIdentifier>{A3B4C5D6-E7F8-9012-ABCD-123456789012}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui_business">
+      <UniqueIdentifier>{B4C5D6E7-F8A9-0123-BCDE-234567890123}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resources">
+      <UniqueIdentifier>{C5D6E7F8-A9B0-1234-CDEF-345678901234}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resources\icons">
+      <UniqueIdentifier>{D6E7F8A9-B0C1-2345-DEFA-456789012345}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\verify\utils">
+      <UniqueIdentifier>{E1F2A3B4-C5D6-7890-EFAB-901234567890}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="UI\mainwindow.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\DeviceManager\DeviceWidgets.cpp">
+      <Filter>UI\DeviceManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\FileManagerPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\LoginPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\ParameterPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\PlaybackPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\SelfTestPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\SystemManagerPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\LogManager\LogManagerPage.cpp">
+      <Filter>UI\LogManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\LogManager\LogWidgets.cpp">
+      <Filter>UI\LogManager</Filter>
+    </ClCompile>
+    <ClCompile Include="core\public\client_module.cpp">
+      <Filter>core\public</Filter>
+    </ClCompile>
+    <ClCompile Include="core\framing\data_access.cpp">
+      <Filter>core\framing</Filter>
+    </ClCompile>
+    <ClCompile Include="core\verify\decoder.cpp">
+      <Filter>core\verify</Filter>
+    </ClCompile>
+    <ClCompile Include="core\dev_business\device_service.cpp">
+      <Filter>core\dev_business</Filter>
+    </ClCompile>
+    <ClCompile Include="core\dev_business\request_manager.cpp">
+      <Filter>core\dev_business</Filter>
+    </ClCompile>
+    <ClCompile Include="core\transport\tcp_channel.cpp">
+      <Filter>core\transport</Filter>
+    </ClCompile>
+    <ClCompile Include="core\transport\udp_receiver.cpp">
+      <Filter>core\transport</Filter>
+    </ClCompile>
+    <ClCompile Include="core\dev_business\transfer_engine.cpp">
+      <Filter>core\dev_business</Filter>
+    </ClCompile>
+    <ClCompile Include="core\protocol\unified_protocol.cpp">
+      <Filter>core\protocol</Filter>
+    </ClCompile>
+    <ClCompile Include="sqlite\DbManager.cpp">
+      <Filter>sqlite</Filter>
+    </ClCompile>
+    <ClCompile Include="ui_business\AppController.cpp">
+      <Filter>ui_business</Filter>
+    </ClCompile>
+    <ClCompile Include="ui_business\AuthController.cpp">
+      <Filter>ui_business</Filter>
+    </ClCompile>
+    <ClCompile Include="ui_business\DeviceController.cpp">
+      <Filter>ui_business</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\RadioFrequencyPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\ChassisControlPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\AdcControlPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <QtMoc Include="UI\mainwindow.h">
+      <Filter>UI</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\DeviceManager\DeviceWidgets.h">
+      <Filter>UI\DeviceManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\FileManagerPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\LoginPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\ParameterPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\PlaybackPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\SelfTestPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\SystemManagerPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\LogManager\LogManagerPage.h">
+      <Filter>UI\LogManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\LogManager\LogWidgets.h">
+      <Filter>UI\LogManager</Filter>
+    </QtMoc>
+    <QtMoc Include="core\dev_business\device_service.h">
+      <Filter>core\dev_business</Filter>
+    </QtMoc>
+    <QtMoc Include="core\dev_business\request_manager.h">
+      <Filter>core\dev_business</Filter>
+    </QtMoc>
+    <QtMoc Include="core\transport\tcp_channel.h">
+      <Filter>core\transport</Filter>
+    </QtMoc>
+    <QtMoc Include="core\transport\udp_receiver.h">
+      <Filter>core\transport</Filter>
+    </QtMoc>
+    <ClInclude Include="core\transport\packet_framing.h">
+      <Filter>core\transport</Filter>
+    </ClInclude>
+    <QtMoc Include="ui_business\AppController.h">
+      <Filter>ui_business</Filter>
+    </QtMoc>
+    <QtMoc Include="ui_business\AuthController.h">
+      <Filter>ui_business</Filter>
+    </QtMoc>
+    <QtMoc Include="ui_business\DeviceController.h">
+      <Filter>ui_business</Filter>
+    </QtMoc>
+    <ClInclude Include="sqlite\DbManager.h">
+      <Filter>sqlite</Filter>
+    </ClInclude>
+    <ClInclude Include="core\public\client_module.h">
+      <Filter>core\public</Filter>
+    </ClInclude>
+    <ClInclude Include="core\public\comm_types.h">
+      <Filter>core\public</Filter>
+    </ClInclude>
+    <ClInclude Include="core\framing\data_access.h">
+      <Filter>core\framing</Filter>
+    </ClInclude>
+    <ClInclude Include="core\verify\decoder.h">
+      <Filter>core\verify</Filter>
+    </ClInclude>
+    <ClInclude Include="core\protocol\protocol_interface.h">
+      <Filter>core\protocol</Filter>
+    </ClInclude>
+    <ClInclude Include="core\protocol\unified_protocol.h">
+      <Filter>core\protocol</Filter>
+    </ClInclude>
+    <ClInclude Include="core\protocol\spi_frame.h">
+      <Filter>core\protocol</Filter>
+    </ClInclude>
+    <ClInclude Include="core\utils\token_bucket.h">
+      <Filter>core\verify\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="core\dev_business\transfer_engine.h">
+      <Filter>core\dev_business</Filter>
+    </ClInclude>
+    <QtMoc Include="UI\FunctionManager\RadioFrequencyPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\ChassisControlPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\AdcControlPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+  </ItemGroup>
+  <ItemGroup>
+    <QtUic Include="UI\mainwindow.ui">
+      <Filter>UI</Filter>
+    </QtUic>
+    <QtUic Include="UI\DeviceManager\DeviceWidgets.ui">
+      <Filter>UI\DeviceManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\FileManagerPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\LoginPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\ParameterPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\PlaybackPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\SelfTestPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\SystemManagerPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\LogManager\LogManagerPage.ui">
+      <Filter>UI\LogManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\LogManager\LogWidgets.ui">
+      <Filter>UI\LogManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\RadioFrequencyPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\ChassisControlPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+    <QtUic Include="UI\FunctionManager\AdcControlPage.ui">
+      <Filter>UI\FunctionManager</Filter>
+    </QtUic>
+  </ItemGroup>
+  <ItemGroup>
+    <QtRcc Include="Resources\icons\Resource.qrc">
+      <Filter>Resources\icons</Filter>
+    </QtRcc>
+    <None Include="Resources\style.qss">
+      <Filter>Resources</Filter>
+    </None>
+    <None Include="Resources\icons\arrow-down-spin.svg">
+      <Filter>Resources\icons</Filter>
+    </None>
+    <None Include="Resources\icons\arrow-down.svg">
+      <Filter>Resources\icons</Filter>
+    </None>
+    <None Include="Resources\icons\arrow-up-spin.svg">
+      <Filter>Resources\icons</Filter>
+    </None>
+    <None Include="Resources\icons\ico.png">
+      <Filter>Resources\icons</Filter>
+    </None>
+  </ItemGroup>
+</Project>

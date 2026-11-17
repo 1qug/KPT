@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="style.qss">../style.qss</file>
+    </qresource>
+    <qresource prefix="/icons">
+        <file>arrow-down.svg</file>
+        <file>arrow-up-spin.svg</file>
+        <file>arrow-down-spin.svg</file>
+        <file>quit.svg</file>
+        <file>delete.svg</file>
+    </qresource>
+    <qresource prefix="/new/img">
+        <file>ico.png</file>
+    </qresource>
+</RCC>
