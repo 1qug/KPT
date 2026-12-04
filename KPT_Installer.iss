@@ -35,8 +35,13 @@ OutputBaseFilename=KPT_Setup_v{#MyAppVersion}
 
 ; 安装器外观
 SetupIconFile=.\Resources\icons\ico.ico
-Compression=lzma2/ultra64
+; 注意: 不要用 lzma2/ultra64 —— 64MB 字典 + 整体固实压缩峰值内存约 650MB,
+; 32 位 ISCC 在内存紧张时会报 "Out of memory"。lzma2/max 峰值约 115MB,
+; 安装包只大约 1.5%。若目标机内存仍吃紧, 可再降为 lzma2/normal 或 no。
+Compression=lzma2/max
 SolidCompression=yes
+; 内存不足时的官方建议: 让 LZMA 在独立(64 位)进程中压缩, 避免 32 位地址空间限制
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 
 ; 权限: 以管理员权限运行安装 (推荐, 因为默认装到 Program Files)

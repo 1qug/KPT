@@ -103,6 +103,12 @@
     <ClCompile Include="core\transport\udp_receiver.cpp">
       <Filter>core\transport</Filter>
     </ClCompile>
+    <ClCompile Include="core\transport\udp_save_worker.cpp">
+      <Filter>core\transport</Filter>
+    </ClCompile>
+    <ClCompile Include="core\transport\udp_capture_diag.cpp">
+      <Filter>core\transport</Filter>
+    </ClCompile>
     <ClCompile Include="core\dev_business\transfer_engine.cpp">
       <Filter>core\dev_business</Filter>
     </ClCompile>
@@ -128,6 +134,9 @@
       <Filter>UI\FunctionManager</Filter>
     </ClCompile>
     <ClCompile Include="UI\FunctionManager\AdcControlPage.cpp">
+      <Filter>UI\FunctionManager</Filter>
+    </ClCompile>
+    <ClCompile Include="UI\FunctionManager\AdcLinkMonitorPage.cpp">
       <Filter>UI\FunctionManager</Filter>
     </ClCompile>
   </ItemGroup>
@@ -174,6 +183,12 @@
     <QtMoc Include="core\transport\udp_receiver.h">
       <Filter>core\transport</Filter>
     </QtMoc>
+    <ClInclude Include="core\transport\udp_save_worker.h">
+      <Filter>core\transport</Filter>
+    </ClInclude>
+    <ClInclude Include="core\transport\udp_capture_diag.h">
+      <Filter>core\transport</Filter>
+    </ClInclude>
     <ClInclude Include="core\transport\packet_framing.h">
       <Filter>core\transport</Filter>
     </ClInclude>
@@ -223,6 +238,9 @@
       <Filter>UI\FunctionManager</Filter>
     </QtMoc>
     <QtMoc Include="UI\FunctionManager\AdcControlPage.h">
+      <Filter>UI\FunctionManager</Filter>
+    </QtMoc>
+    <QtMoc Include="UI\FunctionManager\AdcLinkMonitorPage.h">
       <Filter>UI\FunctionManager</Filter>
     </QtMoc>
   </ItemGroup>

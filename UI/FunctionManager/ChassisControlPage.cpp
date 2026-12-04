@@ -64,6 +64,12 @@ ChassisControlPage::ChassisControlPage(QWidget* parent)
 		sendCommand(QString("Voltage_28V"));
 	});
 
+	// ---- 28V电流输出开关: adc 2,<0/1> (通道2固定, 每次点击取反) ----
+	connect(ui.btn_Adc28_Open, &QPushButton::clicked, this, [this]() {
+		m_adc28On = !m_adc28On;
+		sendCommand(QString("adc 2,%1").arg(m_adc28On ? 1 : 0));
+	});
+
 	// ---- -7.5V输出控制: output_75V 0/1 ----
 	connect(ui.cb_Output75, &QCheckBox::toggled, this, [this](bool on) {
 		sendCommand(QString("output_75V %1").arg(on ? 1 : 0));

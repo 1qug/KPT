@@ -5,6 +5,8 @@
 #include "DeviceController.h"
 
 #include "udp_receiver.h"
+#include "udp_save_worker.h"
+#include "udp_capture_diag.h"
 
 #include <QHostAddress>
 #include <QDir>
@@ -12,16 +14,98 @@
 #include <QThread>
 #include <QMetaObject>
 
+#include <cstdint>
+
 DeviceController::DeviceController(QObject *parent)
     : QObject(parent)
     , m_client(std::make_unique<ClientModule>())
 {
+    // 独立写盘线程: UDP 接收线程直接入队, 不经过 GUI 事件循环。
+    // 这样即使界面线程被对话框/刷新/检索卡住, 写盘也不会停。
+    m_saveWorker = std::make_unique<UdpSaveWorker>();
+    m_saveWorker->onLog = [this](const QString &msg, bool isError) {
+        emit udpSaveLog(msg, isError);
+    };
+    m_saveWorker->onDrained = [this]() {
+        QMetaObject::invokeMethod(this, [this]() { emit udpWriteDrained(); },
+                                  Qt::QueuedConnection);
+    };
+
+    // 逐包追踪/丢失定位 (只增诊断, 不改接收架构)
+    m_diag = std::make_unique<UdpCaptureDiag>();
+    m_diag->onSummary = [this](const QString &summary) {
+        emit udpDiagSummary(summary);
+    };
+    m_diag->onLog = [this](const QString &msg, bool isError) {
+        emit udpDiagLog(msg, isError);
+    };
+    m_diag->pendingBytesProvider = [this]() -> qint64 {
+        return m_saveWorker ? m_saveWorker->pendingBytes() : qint64(0);
+    };
+    m_diag->onLinkSample = [this](const UdpCaptureDiag::LinkSample &s) {
+        QVariantMap m;
+        m.insert(QStringLiteral("utc_ms"), s.utcMs);
+        m.insert(QStringLiteral("capture"), s.captureId);
+        m.insert(QStringLiteral("cfg_seq"), s.configSeq);
+        m.insert(QStringLiteral("mask"), s.mask);
+        m.insert(QStringLiteral("max_frame"), qulonglong(s.maxFrame));
+        m.insert(QStringLiteral("max_complete"), qulonglong(s.maxCompleteFrame));
+        m.insert(QStringLiteral("complete_frames"), qulonglong(s.completeFrames));
+        m.insert(QStringLiteral("first_frame"), qulonglong(s.firstFrame));
+        m.insert(QStringLiteral("last_frame"), qulonglong(s.lastFrame));
+        m.insert(QStringLiteral("frames_seen"), qulonglong(s.framesSeen));
+        m.insert(QStringLiteral("frame_holes"), qulonglong(s.frameHoles));
+        m.insert(QStringLiteral("first_hole"), qulonglong(s.firstHole));
+        m.insert(QStringLiteral("frames_missing_final"), qulonglong(s.framesMissingFinal));
+        m.insert(QStringLiteral("frames_pending"), qulonglong(s.framesPending));
+        m.insert(QStringLiteral("emitted_packets"), qulonglong(s.emittedPackets));
+        m.insert(QStringLiteral("queued_packets"), qulonglong(s.queuedPackets));
+        m.insert(QStringLiteral("written_packets"), qulonglong(s.writtenPackets));
+        m.insert(QStringLiteral("rejected_packets"), qulonglong(s.rejectedPackets));
+        m.insert(QStringLiteral("write_errors"), qulonglong(s.writeErrors));
+        m.insert(QStringLiteral("fragment_total"), quint32(s.fragmentTotal));
+        m.insert(QStringLiteral("invalid"), qulonglong(s.invalid));
+        m.insert(QStringLiteral("read_errors"), qulonglong(s.readErrors));
+        if (m_udp) {
+            m.insert(QStringLiteral("starved"), qulonglong(m_udp->bufferStarvedPackets()));
+            m.insert(QStringLiteral("starved_bytes"), qulonglong(m_udp->bufferStarvedBytes()));
+        }
+        m.insert(QStringLiteral("missing_final"), qulonglong(s.missingFinal));
+        m.insert(QStringLiteral("pending_frags"), qulonglong(s.pendingFragments));
+        m.insert(QStringLiteral("socket_packets"), qulonglong(s.socketPackets));
+        m.insert(QStringLiteral("valid_packets"), qulonglong(s.validPackets));
+        m.insert(QStringLiteral("duplicate"), qulonglong(s.duplicate));
+        m.insert(QStringLiteral("trace_overflow"), qulonglong(s.traceOverflow));
+        m.insert(QStringLiteral("pending_bytes"), qlonglong(s.pendingBytes));
+        emit udpLinkSample(m);
+    };
+    m_saveWorker->onBlockWritten =
+        [this](quint64 blockId, qint64 bytes, qint64 packets) {
+            if (m_diag)
+                m_diag->onBlockWritten(blockId, bytes, packets);
+        };
+    m_saveWorker->onBlockFailed =
+        [this](quint64 blockId, const QString &reason) {
+            if (m_diag)
+                m_diag->onBlockFailed(blockId, reason);
+        };
+    // 写线程处理完毕归还整块缓冲 (所有权 move 回接收端缓冲池)
+    m_saveWorker->onBlockReturned =
+        [this](quint64 blockId, QByteArray data) {
+            if (m_udp)
+                m_udp->onBlockReturned(blockId, std::move(data));
+        };
+
+    // 合成包自测 (顺序/乱序/重复/缺片/换配置/坏长度/尾帧/flags), 结果在界面装配后写日志
+    m_diagSelfTestOk = m_diag->runSelfTest(m_diagSelfTestReport);
+
     registerCallbacks();
 }
 
 DeviceController::~DeviceController()
 {
-    // 停止 UDP 接收线程 (close 必须在接收线程执行)
+    // 1) 先停止 UDP 接收线程 (close 必须在接收线程执行, 会冲刷尾部数据并
+    //    把未完成会话交给写盘线程收尾)
     if (m_udpThread) {
         if (m_udp) {
             QMetaObject::invokeMethod(m_udp, [this]() { m_udp->close(); },
@@ -31,6 +115,12 @@ DeviceController::~DeviceController()
         m_udpThread->wait(3000);
         m_udp = nullptr;
         m_udpThread = nullptr;
+    }
+
+    // 2) 再停止写盘线程: 把接收线程收尾阶段入队的残余数据写完
+    if (m_saveWorker) {
+        m_saveWorker->stop();
+        m_saveWorker.reset();
     }
 
     if (m_client && m_client->isConnected())
@@ -80,11 +170,40 @@ void DeviceController::startUdpReceiver(quint16 port)
         // 接收放到独立线程: 高速数据不会和界面绘制抢事件循环
         m_udpThread = new QThread(this);
         m_udp = new UdpReceiver();   // 无 parent, 便于 moveToThread
+        m_udp->setRawBlockSize(m_udpBlockSize);
+        m_udp->setRawBufferCount(m_udpBufferCount);
+        m_udp->setCaptureDiag(m_diag.get());
 
-        // 重组完成的完整文件 → Qt 信号 (AppController 转交 FileManagerPage 存盘)
-        m_udp->onFile = [this](const QString &fileName, const QByteArray &data) {
-            emit rawFileReceived(fileName, data);
-        };
+        // 落盘直投: 接收线程 → UdpSaveWorker (线程安全入队),
+        // 中间不再经过 GUI 事件循环; 只把文件名/大小等元信息发回界面。
+        m_udp->fileSink.writeBlock =
+            [this](const QString &fileName, QByteArray &data,
+                   quint64 blockId, qint64 adcPackets) -> bool {
+                if (!m_saveWorker)
+                    return false;
+                const qint64 bytes = data.size();   // 接受后 data 会被 move 走
+                const bool ok = m_saveWorker->enqueueBlock(
+                    fileName, data, blockId, adcPackets);
+                if (ok)
+                    emit rawFileReceived(fileName, bytes);
+                return ok;
+            };
+        m_udp->fileSink.openFile =
+            [this](uint32_t tid, const QString &fileName, qint64 totalSize) -> bool {
+                return m_saveWorker && m_saveWorker->openFile(tid, fileName, totalSize);
+            };
+        m_udp->fileSink.writeAt =
+            [this](uint32_t tid, qint64 offset, const QByteArray &data) -> bool {
+                return m_saveWorker && m_saveWorker->writeAt(tid, offset, data);
+            };
+        m_udp->fileSink.closeFile =
+            [this](uint32_t tid, const QString &fileName, bool complete,
+                   const QString &missingInfo) {
+                if (m_saveWorker)
+                    m_saveWorker->closeFile(tid, fileName, complete, missingInfo);
+                emit udpFileFinished(fileName, complete);
+            };
+
         m_udp->onLog = [this](const QString &msg) {
             emit udpLogMessage(msg);
         };
@@ -109,6 +228,133 @@ void DeviceController::startUdpReceiver(quint16 port)
         if (receiver->isListening() && receiver->localPort() == port)
             return;   // 已在监听同一端口, 避免重复绑定/刷日志
         receiver->bind(port);
+    }, Qt::QueuedConnection);
+}
+
+void DeviceController::flushUdpReceiver()
+{
+    if (!m_udp) {
+        requestUdpWriteDrain();
+        return;
+    }
+
+    // flushRawBuffer 必须在接收器所属线程执行。
+    // 冲刷完成后再请求排空, 否则写盘队列可能先判定为空, 导致文件表刷新过早。
+    UdpReceiver *receiver = m_udp;
+    QMetaObject::invokeMethod(receiver, [this, receiver]() {
+        receiver->flushPending();
+        QMetaObject::invokeMethod(this, [this]() { requestUdpWriteDrain(); },
+                                  Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+}
+
+void DeviceController::setUdpSaveDir(const QString &dir)
+{
+    if (dir.trimmed().isEmpty())
+        return;
+    m_udpSaveDir = dir;
+    if (m_saveWorker)
+        m_saveWorker->setDirectory(dir);
+}
+
+void DeviceController::setUdpDiagConfig(bool traceEnabled, int reorderWindowMs,
+                                        qint64 ringBytes)
+{
+    if (!m_diag)
+        return;
+    m_diag->setTraceEnabled(traceEnabled);
+    m_diag->setReorderWindowMs(reorderWindowMs);
+    if (ringBytes > 0)
+        m_diag->setTraceRingBytes(ringBytes);
+}
+
+void DeviceController::beginUdpDiagnostics()
+{
+    if (!m_udp) {
+        emit udpDiagLog(QString::fromUtf8(
+            "ADC TRACE 无法开始: UDP 接收器未启动"), true);
+        return;
+    }
+
+    // 清除上一轮 STOP 尚未触发的排空请求, 避免它在本次采集途中触发
+    // "释放缓冲 + 结束诊断", 表现为链路曲线中途冻结
+    if (m_saveWorker)
+        m_saveWorker->cancelDrain();
+
+    // 必须在 ADC:START 下发前完成 (打开 sidecar、重置计数), 用阻塞投递保证顺序。
+    UdpReceiver *receiver = m_udp;
+    const QString dir = m_udpSaveDir;
+    QMetaObject::invokeMethod(receiver, [receiver, dir]() {
+        receiver->diagBegin(dir);
+    }, Qt::BlockingQueuedConnection);
+}
+
+void DeviceController::endUdpDiagnostics()
+{
+    if (!m_udp)
+        return;
+    UdpReceiver *receiver = m_udp;
+    QMetaObject::invokeMethod(receiver, [receiver]() {
+        receiver->diagEnd();
+    }, Qt::QueuedConnection);
+}
+
+void DeviceController::setUdpBufferCount(int count)
+{
+    m_udpBufferCount = qBound(2, count, 8);
+    if (!m_udp)
+        return;
+    UdpReceiver *receiver = m_udp;
+    const int n = m_udpBufferCount;
+    QMetaObject::invokeMethod(receiver, [receiver, n]() {
+        receiver->setRawBufferCount(n);
+    }, Qt::QueuedConnection);
+}
+
+void DeviceController::setUdpBlockSize(qint64 bytes)
+{
+    constexpr qint64 kMin = 64LL * 1024 * 1024;
+    constexpr qint64 kMax = 8LL * 1024 * 1024 * 1024;
+    m_udpBlockSize = qBound(kMin, bytes, kMax);
+    if (!m_udp)
+        return;
+
+    UdpReceiver *receiver = m_udp;
+    const qint64 size = m_udpBlockSize;
+    QMetaObject::invokeMethod(receiver, [receiver, size]() {
+        receiver->setRawBlockSize(size);
+    }, Qt::QueuedConnection);
+}
+
+void DeviceController::setUdpQueueLimit(qint64 bytes)
+{
+    // 下限 64 MiB, 上限 16 GiB: 防止配置成 0 导致队列无界
+    constexpr qint64 kMin = 64LL * 1024 * 1024;
+    constexpr qint64 kMax = 16LL * 1024 * 1024 * 1024;
+    if (m_saveWorker)
+        m_saveWorker->setMaxPendingBytes(qBound(kMin, bytes, kMax));
+}
+
+void DeviceController::setUdpMinFreeBytes(qint64 bytes)
+{
+    constexpr qint64 kMax = 64LL * 1024 * 1024 * 1024;
+    if (m_saveWorker)
+        m_saveWorker->setMinFreeBytes(qBound<qint64>(0, bytes, kMax));
+}
+
+void DeviceController::requestUdpWriteDrain()
+{
+    if (m_saveWorker)
+        m_saveWorker->requestDrain();
+}
+
+void DeviceController::releaseUdpBuffers()
+{
+    if (!m_udp)
+        return;
+    UdpReceiver *receiver = m_udp;
+    QMetaObject::invokeMethod(receiver, [receiver]() {
+        receiver->releaseRawBuffers();
     }, Qt::QueuedConnection);
 }
 
@@ -262,6 +508,13 @@ void DeviceController::sendTransmitControl(const QString &mode)
     if (!m_connected) { emit errorOccurred(-1, QString::fromUtf8("请先连接设备")); return; }
     m_client->sendTransmitControl(mode.toStdString());
     emit logMessage(QString::fromUtf8("[设备] 发射控制: %1").arg(mode));
+}
+
+void DeviceController::sendAdcStatusQuery()
+{
+    if (!m_connected)
+        return;
+    m_client->sendRawCommandNoWait("ADC:STATUS?");
 }
 
 void DeviceController::sendRawCommand(const QString &line)
@@ -522,5 +775,22 @@ void DeviceController::registerCallbacks()
     // ---- C 频段读衰减回执 ----
     m_client->onCattRead([this](int channel, double rfDb, double ifDb) {
         emit cattReadResult(channel, rfDb, ifDb);
+    });
+
+    // ---- ADC 运行状态回执 (板端 points/packets 累计计数) ----
+    m_client->onAdcStatus([this](const comm::AdcStatusInfo &s) {
+        QVariantMap m;
+        m.insert(QStringLiteral("rc"), s.rc);
+        m.insert(QStringLiteral("status"), s.status);
+        m.insert(QStringLiteral("error"), s.error);
+        m.insert(QStringLiteral("net"), s.net);
+        m.insert(QStringLiteral("cfg_seq"), s.cfgSeq);
+        m.insert(QStringLiteral("capture"), s.capture);
+        m.insert(QStringLiteral("F"), qulonglong(s.F));
+        m.insert(QStringLiteral("N"), qulonglong(s.N));
+        m.insert(QStringLiteral("mode"), s.mode);
+        m.insert(QStringLiteral("points"), qulonglong(s.points));
+        m.insert(QStringLiteral("packets"), qulonglong(s.packets));
+        emit adcStatusReceived(m);
     });
 }

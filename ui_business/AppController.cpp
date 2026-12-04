@@ -22,10 +22,22 @@
 
 #include <QApplication>
 #include <QMessageBox>
+#include <QSettings>
+#include <QCoreApplication>
+#include <QTimer>
+
+#include "UI/FunctionManager/AdcLinkMonitorPage.h"
 
 AppController::AppController(QObject *parent)
     : QObject(parent)
 {
+    // 采集期间 1Hz 轮询板端运行状态 (points/packets), 供链路监控曲线使用
+    m_adcStatusTimer = new QTimer(this);
+    m_adcStatusTimer->setInterval(1000);
+    connect(m_adcStatusTimer, &QTimer::timeout, this, [this]() {
+        if (m_device)
+            m_device->sendAdcStatusQuery();
+    });
 }
 
 AppController::~AppController()
@@ -71,6 +83,48 @@ void AppController::initAuth()
 void AppController::initDevice()
 {
     m_device = new DeviceController(this);
+
+    // UDP 落盘参数 (config/config.ini 可调):
+    //   [UDP] BlockSizeMb      裸数据块大小, 默认 8192 (8 GiB), 钳制 64~8192
+    //   [UDP] BufferCount      接收缓冲池块数, 默认 2 (2~8), 内存上界=块数×块大小
+    //   [UDP] QueueLimitMb     写盘队列积压上限, 默认 8704 (块+512 MiB)
+    //   [UDP] MinFreeGb        磁盘剩余空间下限, 默认 10
+    //   [UDP] TraceEnabled     逐包 sidecar 开关, 默认 1
+    //   [UDP] ReorderWindowMs  乱序等待窗口, 默认 2000
+    //   [UDP] TraceRingMb      追踪环形队列大小, 默认 64 MiB
+    const QString iniPath =
+        QCoreApplication::applicationDirPath() + "/config/config.ini";
+    QSettings settings(iniPath, QSettings::IniFormat);
+    const int blockMb   = settings.value("UDP/BlockSizeMb", 8192).toInt();
+    const int bufCount  = settings.value("UDP/BufferCount", 2).toInt();
+    const int queueMb   = settings.value("UDP/QueueLimitMb", 8704).toInt();
+    const int minFreeGb = settings.value("UDP/MinFreeGb", 10).toInt();
+    const bool traceEnabled = settings.value("UDP/TraceEnabled", 1).toInt() != 0;
+    const int reorderMs = settings.value("UDP/ReorderWindowMs", 2000).toInt();
+    const int traceRingMb = settings.value("UDP/TraceRingMb", 64).toInt();
+
+    constexpr qint64 kMiB = 1024LL * 1024;
+    const qint64 blockBytes = qBound(64LL * kMiB, qint64(blockMb) * kMiB,
+                                     8192LL * kMiB);
+    // 队列上限至少要能容纳整个缓冲池 (内存上界由池保证), 否则池里合法的块会被
+    // 队列上限误判为超限而丢弃
+    qint64 queueBytes = qint64(queueMb) * kMiB;
+    const qint64 minQueue = blockBytes * qMax(1, bufCount) + 512LL * kMiB;
+    if (queueBytes < minQueue) {
+        queueBytes = minQueue;
+        if (LogWidgets::instance()) {
+            LogWidgets::instance()->warning(QString::fromUtf8(
+                "UDP 队列上限 (%1 MiB) 小于落盘块 (%2 MiB), 已自动调整为 %3 MiB")
+                .arg(queueMb).arg(blockBytes / kMiB).arg(queueBytes / kMiB));
+        }
+    }
+
+    m_device->setUdpBlockSize(blockBytes);
+    m_device->setUdpBufferCount(bufCount);
+    m_device->setUdpQueueLimit(queueBytes);
+    m_device->setUdpMinFreeBytes(qint64(minFreeGb) * 1024 * 1024 * 1024);
+    m_device->setUdpDiagConfig(traceEnabled, reorderMs,
+                               qint64(traceRingMb) * 1024 * 1024);
 
     // 不再使用默认 Data 目录, 由用户在文件管理页选择保存文件夹
     m_device->initialize(QString());
@@ -214,10 +268,12 @@ void AppController::connectMainWindowSignals()
             LogWidgets::instance()->log(LogWidgets::Info,
                 QString::fromUtf8("设备已连接"), LogWidgets::Tcp);
         });
-        connect(m_device, &DeviceController::disconnected, this, [deviceWidget]() {
+        connect(m_device, &DeviceController::disconnected, this, [this, deviceWidget]() {
             deviceWidget->onConnectionStateChanged(false);
             // 断开后重置容量显示
             deviceWidget->onCapacityUpdated(0, 0, 0);
+            if (m_adcStatusTimer)
+                m_adcStatusTimer->stop();
             LogWidgets::instance()->log(LogWidgets::Warning,
                 QString::fromUtf8("设备已断开"), LogWidgets::Tcp);
         });
@@ -351,10 +407,49 @@ void AppController::connectMainWindowSignals()
     // ========================================================================
     auto *adcPage = m_mainWin->findChild<AdcControlPage *>("tabAdcControl");
     if (adcPage) {
+        auto *filePage = m_mainWin->findChild<FileManagerPage *>("tabFileManager");
+        auto *linkPage = m_mainWin->findChild<AdcLinkMonitorPage *>("tabAdcLink");
         connect(adcPage, &AdcControlPage::sendAdcCommand, this,
-            [this](const QString &cmd) {
-                m_device->sendRawCommand(cmd);
+            [this, filePage, linkPage](const QString &cmd) {
+                // 开始采集: 先开诊断/链路曲线基线, 再发 START;
+                // 停止采集: 先停轮询, 再冲刷 UDP 尾部数据, 写盘排空后结束诊断/刷新文件表。
+                if (cmd == QLatin1String("ADC:START")) {
+                    m_adcRunStopping = false;   // 新一轮开始, 忽略上一轮迟到的排空信号
+                    m_device->beginUdpDiagnostics();
+                    if (filePage)
+                        filePage->startAcquisition();
+                    if (linkPage)
+                        linkPage->startRun();
+                    // 先取板端累计计数基线 (points/packets), 再启动采集
+                    m_device->sendAdcStatusQuery();
+                    m_device->sendRawCommand(QStringLiteral("ADC:START"));
+                    if (m_adcStatusTimer)
+                        m_adcStatusTimer->start();
+                } else if (cmd == QLatin1String("ADC:STOP")) {
+                    m_adcRunStopping = true;
+                    if (m_adcStatusTimer)
+                        m_adcStatusTimer->stop();
+                    m_device->sendRawCommand(QStringLiteral("ADC:STOP"));
+                    m_device->flushUdpReceiver();
+                    if (filePage)
+                        filePage->finishAcquisition();
+                    if (linkPage)
+                        linkPage->stopRun();
+                } else {
+                    m_device->sendRawCommand(cmd);
+                }
             });
+    }
+
+    // ========================================================================
+    // 2.8 AdcLinkMonitorPage (ADC 链路监控 — 板端 vs 上位机逻辑帧号曲线)
+    // ========================================================================
+    auto *adcLinkPage = m_mainWin->findChild<AdcLinkMonitorPage *>("tabAdcLink");
+    if (adcLinkPage) {
+        connect(m_device, &DeviceController::adcStatusReceived,
+                adcLinkPage, &AdcLinkMonitorPage::onAdcStatus);
+        connect(m_device, &DeviceController::udpLinkSample,
+                adcLinkPage, &AdcLinkMonitorPage::onHostSample);
     }
 
     // ========================================================================
@@ -432,13 +527,18 @@ void AppController::connectMainWindowSignals()
     auto *filePage = m_mainWin->findChild<FileManagerPage *>("tabFileManager");
     if (filePage) {
         // 保存文件夹选择 → 更新设备存储目录 (下载保存位置),
-        // 并让左侧「设备状态」显示该文件夹所在磁盘的总容量/剩余容量
+        // UDP 落盘线程的保存目录, 并让左侧「设备状态」显示磁盘容量
         connect(filePage, &FileManagerPage::saveDirChanged, this,
             [this](const QString &path) {
                 m_device->setStorageDir(path);
+                m_device->setUdpSaveDir(path);
                 if (auto *dw = m_mainWin->findChild<DeviceWidgets *>("leftPanel"))
                     dw->showStorageInfo(path);
             });
+
+        // UDP 落盘默认目录: 接收线程可能在用户选择目录之前就收到数据,
+        // 这里先给写盘线程一个合法目录, 保证"收到即保存"
+        m_device->setUdpSaveDir(FileManagerPage::defaultSaveDir());
 
         // 下载 → 设备→PC
         connect(filePage, &FileManagerPage::downloadRequested, this,
@@ -466,9 +566,61 @@ void AppController::connectMainWindowSignals()
                     LogWidgets::Tcp);
             });
 
-        // UDP 接收的远程设备文件 → 保存到本地目录
+        // UDP 裸数据块已交给写盘线程 (仅元信息, 数据不经过 GUI 线程)
         connect(m_device, &DeviceController::rawFileReceived,
-                filePage, &FileManagerPage::onRawDataReceived);
+                filePage, &FileManagerPage::onUdpBlockEnqueued);
+
+        // 结构化文件收尾 (完整/残缺) → 触发文件表刷新
+        connect(m_device, &DeviceController::udpFileFinished,
+                filePage, &FileManagerPage::onUdpFileFinished);
+
+        // 写盘队列排空 → 停止采集后刷新文件表并恢复控件
+        connect(m_device, &DeviceController::udpWriteDrained,
+                filePage, &FileManagerPage::onUdpWriteDrained);
+
+        // 写盘排空后: 归还包括两块 8 GiB 在内的接收缓冲, 再结束逐包诊断。
+        // 只处理"本轮 STOP"的排空; 上一轮 STOP 留下的迟到信号可能在新一轮采集途中
+        // 才满足条件, 必须丢弃, 否则会在采集途中 endRun/释放缓冲, 表现为曲线冻结。
+        connect(m_device, &DeviceController::udpWriteDrained, this,
+                [this]() {
+                    if (!m_adcRunStopping)
+                        return;
+                    m_adcRunStopping = false;
+                    m_device->releaseUdpBuffers();
+                    m_device->endUdpDiagnostics();
+                });
+
+        // 逐包诊断每秒摘要 / 首个缺口告警
+        connect(m_device, &DeviceController::udpDiagSummary, this,
+            [](const QString &summary) {
+                if (LogWidgets::instance())
+                    LogWidgets::instance()->log(LogWidgets::Info, summary,
+                                                LogWidgets::Udp);
+            });
+        connect(m_device, &DeviceController::udpDiagLog, this,
+            [](const QString &msg, bool isError) {
+                if (LogWidgets::instance())
+                    LogWidgets::instance()->log(
+                        isError ? LogWidgets::Error : LogWidgets::Info,
+                        msg, LogWidgets::Udp);
+            });
+
+        // 启动时合成包自测结果 (解析/乱序/缺片/尾帧/flags)
+        if (LogWidgets::instance()) {
+            LogWidgets::instance()->log(
+                m_device->udpDiagSelfTestOk() ? LogWidgets::Info
+                                              : LogWidgets::Error,
+                m_device->udpDiagSelfTestReport(), LogWidgets::Udp);
+        }
+
+        // 写盘线程统计/告警 (UDP SAVE ...) → 日志
+        connect(m_device, &DeviceController::udpSaveLog, this,
+            [](const QString &msg, bool isError) {
+                if (LogWidgets::instance())
+                    LogWidgets::instance()->log(
+                        isError ? LogWidgets::Error : LogWidgets::Info,
+                        msg, LogWidgets::Udp);
+            });
 
         // UDP 接收进度 → 界面显示接收文件名 / 进度
         connect(m_device, &DeviceController::udpReceiveProgress,

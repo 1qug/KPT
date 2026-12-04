@@ -6,8 +6,8 @@
 // ============================================================================
 // ChassisControlPage — 机箱控制参数设置
 // 依据 doc/机箱控制板指令标准.docx, 提供 led / opinput / ds18b20 / fan /
-// mes_relay / set_relay / Voltage_6V / Voltage_28V / output_75V / ttl_set /
-// ttl_mes 等命令的控件, 全部经 TCP 命令通道下发。
+// mes_relay / set_relay / Voltage_6V / Voltage_28V / adc 2,<0/1> / output_75V /
+// ttl_set / ttl_mes 等命令的控件, 全部经 TCP 命令通道下发。
 // ============================================================================
 class ChassisControlPage : public QWidget
 {
@@ -24,5 +24,6 @@ signals:
 private:
 	Ui::ChassisControlPageClass ui;
 
+	bool m_adc28On = false;   ///< "打开28V电流" 开关状态: 每次点击在 1/0 之间切换
 	void sendCommand(const QString& line);
 };

@@ -348,7 +348,7 @@ bool RadioFrequencyPage::eventFilter(QObject* obj, QEvent* event)
 //  - RX5/RX6/RX7/RX8 规则一致，本振参考通道为 RX6；
 //  - 选择同组任意通道时, 参考本振通道 (RX2/RX6) 的 SWITCH 强制为 1 (默认打开)；
 //  - RX1/RX3/RX4 的频率跟随 RX2, RX5/RX7/RX8 的频率跟随 RX6, 控件为只读；
-//  - 发送时频率只由参考本振通道下发: 仅 RX2/RX6 发送 FRE, 134/578 不发 FRE；
+//  - 所有通道都下发 FRE: RX1/RX3/RX4 取 RX2 的值, RX5/RX7/RX8 取 RX6 的值；
 //  - TX1 无增益，只发 FRE、SWITCH (独立发射变频通道)。
 QString RadioFrequencyPage::buildSelectedChannelsCommands() const
 {
@@ -393,12 +393,10 @@ QString RadioFrequencyPage::buildSelectedChannelsCommands() const
 			lines << QString("RS232:%1:%2:GAIN %3")
 				.arg(prefix, chName).arg(sb->value());
 		}
-		// 频率只由本振参考通道下发: RX1/3/4 共用 RX2, RX5/7/8 共用 RX6,
-		// 因此仅 RX2/RX6 发送 FRE; TX1 为独立发射变频通道, 保留自身 FRE。
-		if (ch == 2 || ch == 6 || ch == 9) {
-			lines << QString("RS232:%1:%2:FRE %3")
-				.arg(prefix, chName).arg(freqToHzString(channelFreqGHz(ch)));
-		}
+		// 每个通道都下发 FRE: RX1/3/4 取 RX2 的值, RX5/7/8 取 RX6 的值,
+		// TX1 为独立发射变频通道, 取自身 FRE。
+		lines << QString("RS232:%1:%2:FRE %3")
+			.arg(prefix, chName).arg(freqToHzString(channelFreqGHz(ch)));
 
 		// 参考本振通道: 同组任意通道被选中时, 其开关默认打开
 		const bool refForced =
@@ -428,12 +426,16 @@ QString RadioFrequencyPage::buildQueryCommands(int chIndex) const
 	}
 
 	// X波段查询指令: 开关 / 增益(仅接收) / 频率 (见 RS-232 控制协议 表3/表5)
+	// 频率只由本振参考通道下发, 查询同理: 仅 RX2/RX6 与 TX1 查询 FRE,
+	// RX1/3/4/5/7/8 只查开关与增益。
 	QString cmd;
 	cmd += QString("%1:CH:SWITCH:READ %2\r\n").arg(prefix).arg(chNum);
 	if (chIndex >= 1 && chIndex <= 8) {
 		cmd += QString("%1:CH:GAIN:READ %2\r\n").arg(prefix).arg(chNum);
 	}
-	cmd += QString("%1:CH:FRE:READ %2\r\n").arg(prefix).arg(chNum);
+	if (chIndex == 2 || chIndex == 6 || chIndex == 9) {
+		cmd += QString("%1:CH:FRE:READ %2\r\n").arg(prefix).arg(chNum);
+	}
 	return cmd;
 }
 
@@ -465,13 +467,25 @@ void RadioFrequencyPage::onSendCurrentCommand()
 
 void RadioFrequencyPage::onQueryCurrentChannel()
 {
-	QStringList queryLines;
 	const QList<int> selected = selectedChannels();
+
+	QStringList queryLines;
 	for (int ch : selected) {
 		QString query = buildQueryCommands(ch);
 		if (!query.isEmpty()) {
 			queryLines << query;
 		}
+	}
+
+	// 本振参考通道补查 (放在末尾): 选了 RX1/3/4 而未选 RX2 时补 RX:CH:FRE:READ 2,
+	// 选了 RX5/7/8 而未选 RX6 时补 RX:CH:FRE:READ 6
+	if (!selected.contains(2) &&
+		(selected.contains(1) || selected.contains(3) || selected.contains(4))) {
+		queryLines << QString("RX:CH:FRE:READ 2\r\n");
+	}
+	if (!selected.contains(6) &&
+		(selected.contains(5) || selected.contains(7) || selected.contains(8))) {
+		queryLines << QString("RX:CH:FRE:READ 6\r\n");
 	}
 	if (queryLines.isEmpty()) {
 		return;

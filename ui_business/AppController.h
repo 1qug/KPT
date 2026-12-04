@@ -10,6 +10,7 @@ class AuthController;
 class DeviceController;
 class LoginPage;
 class MainWindow;
+class QTimer;
 
 class AppController : public QObject
 {
@@ -53,6 +54,11 @@ private:
     // ---- UI ----
     QPointer<LoginPage>  m_loginPage;
     QPointer<MainWindow> m_mainWin;
+
+    // ---- ADC 板端状态轮询 (链路监控曲线) ----
+    QTimer *m_adcStatusTimer = nullptr;
+    /// 已发 ADC:STOP、正在等写盘排空; 用于丢弃"上一轮迟到的排空信号"
+    bool    m_adcRunStopping = false;
 
     // ---- 状态 ----
     QString m_currentUsername;

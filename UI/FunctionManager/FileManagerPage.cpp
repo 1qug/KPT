@@ -15,6 +15,12 @@
 #include <QUrl>
 #include <QTimer>
 
+// 写盘在线程中完成 (DeviceController/UdpSaveWorker), 本页面只做界面提示与刷新。
+QString FileManagerPage::defaultSaveDir()
+{
+    return QStringLiteral("D:/KPT_ADC_DATA");
+}
+
 FileManagerPage::FileManagerPage(QWidget *parent)
     : QWidget(parent)
 {
@@ -34,10 +40,11 @@ FileManagerPage::FileManagerPage(QWidget *parent)
     ui.dateTimeLocalStart->setDateTime(now.addDays(-7));
     ui.dateTimeLocalEnd->setDateTime(now);
 
-    // 接收落盘: 短间隔定时器分批保存, 每次少量文件后让出事件循环
-    m_saveTimer = new QTimer(this);
-    m_saveTimer->setInterval(5);
-    connect(m_saveTimer, &QTimer::timeout, this, &FileManagerPage::processPendingSaves);
+    // 停止采集后等待写盘线程排空的兜底超时 (正常情况下由 udpWriteDrained 触发)
+    m_drainTimer = new QTimer(this);
+    m_drainTimer->setSingleShot(true);
+    m_drainTimer->setInterval(10000);
+    connect(m_drainTimer, &QTimer::timeout, this, &FileManagerPage::onWriteDrainTimeout);
 
     // 本地文件表刷新合并: 1 秒内多次收文件只刷新一次 (避免目录扫描/建表卡顿)
     m_refreshTimer = new QTimer(this);
@@ -53,6 +60,7 @@ FileManagerPage::FileManagerPage(QWidget *parent)
 
 FileManagerPage::~FileManagerPage()
 {
+    // 写盘线程由 DeviceController 持有并在其析构中排空, 这里无需处理
 }
 
 // ==================== 远程文件表 (上方) ====================
@@ -136,6 +144,10 @@ void FileManagerPage::refreshLocalFileList()
         QDir::Files | QDir::NoDotAndDotDot, QDir::Time | QDir::Reversed);
 
     for (const QFileInfo &fi : fileList) {
+        // 正在接收中的会话文件 (.part) 不列入文件表, 收尾后才会以正常文件名出现
+        if (fi.fileName().endsWith(QStringLiteral(".part")))
+            continue;
+
         QList<QStandardItem *> row;
         row.append(new QStandardItem(fi.fileName()));
         row.append(new QStandardItem(formatFileSize(fi.size())));
@@ -161,9 +173,102 @@ void FileManagerPage::setRemoteFileList(const QList<QVariantMap> &files)
     }
 }
 
-void FileManagerPage::onRawDataReceived(const QString &fileName, const QByteArray &data)
+// ==================== ADC 采集保存控制 ====================
+
+void FileManagerPage::startAcquisition()
 {
+    // 连续保存模式: 接收期间不刷新本地文件表, 并禁用会长时间占住 GUI 线程的
+    // 文件对话框/刷新/检索控件。
+    m_acquisitionActive       = true;
+    m_refreshAfterAcquisition = false;
+    if (m_refreshTimer)
+        m_refreshTimer->stop();
+    if (m_drainTimer)
+        m_drainTimer->stop();
+    setAcquisitionUiEnabled(false);
+
+    // 保存目录: 已手动选择过目录 (例如新装的 NVMe 盘) 则沿用;
+    // 未选择时默认 D:\KPT_ADC_DATA。目录变化经 saveDirChanged 同步给写盘线程。
+    if (m_saveDir.isEmpty()) {
+        setSaveDir(defaultSaveDir());
+    } else {
+        QDir().mkpath(m_saveDir);
+    }
+
+    if (LogWidgets::instance())
+        LogWidgets::instance()->info(
+            QString::fromUtf8("开始ADC采集: UDP 数据连续保存到 %1")
+                .arg(QDir::toNativeSeparators(m_saveDir)));
+}
+
+void FileManagerPage::finishAcquisition()
+{
+    // 停止采集: 等写盘线程排空 (DeviceController 冲刷尾部数据后发 udpWriteDrained),
+    // 排空后再刷新一次文件表并恢复控件; 10s 未排空则由兜底超时恢复界面。
+    m_acquisitionActive       = false;
+    m_refreshAfterAcquisition = true;
+    if (m_refreshTimer)
+        m_refreshTimer->stop();
+
+    if (m_drainTimer)
+        m_drainTimer->start();
+
+    if (LogWidgets::instance())
+        LogWidgets::instance()->info(QString::fromUtf8("停止ADC采集: 等待剩余数据落盘后刷新文件表"));
+}
+
+void FileManagerPage::onUdpWriteDrained()
+{
+    if (!m_refreshAfterAcquisition)
+        return;
+
+    m_refreshAfterAcquisition = false;
+    if (m_drainTimer)
+        m_drainTimer->stop();
+    refreshLocalFileList();
+    setAcquisitionUiEnabled(true);
+
+    if (LogWidgets::instance())
+        LogWidgets::instance()->info(QString::fromUtf8("停止ADC采集: 剩余数据已落盘, 文件表已刷新"));
+}
+
+void FileManagerPage::onWriteDrainTimeout()
+{
+    if (!m_refreshAfterAcquisition)
+        return;
+
+    m_refreshAfterAcquisition = false;
+    if (m_drainTimer)
+        m_drainTimer->stop();
+    refreshLocalFileList();
+    setAcquisitionUiEnabled(true);
+
+    if (LogWidgets::instance())
+        LogWidgets::instance()->warning(QString::fromUtf8(
+            "停止ADC采集: 等待写盘排空超时 (10s), 已刷新文件表 (写盘线程可能仍在写)"));
+}
+
+void FileManagerPage::setAcquisitionUiEnabled(bool enabled)
+{
+    // 采集期间禁止打开原生文件对话框 / 同步扫描目录 / 重建文件表:
+    // 这些操作会长时间占住 GUI 线程, 影响停止采集后的收尾与用户操作。
+    ui.btnChooseSaveDir->setEnabled(enabled);
+    ui.btnRefreshAll->setEnabled(enabled);
+    ui.btnLocalSearch->setEnabled(enabled);
+    ui.lineEditLocalNameFilter->setEnabled(enabled);
+    ui.dateTimeLocalStart->setEnabled(enabled);
+    ui.dateTimeLocalEnd->setEnabled(enabled);
+    ui.tableViewLocal->setEnabled(enabled);
+}
+
+void FileManagerPage::onUdpBlockEnqueued(const QString &fileName, qint64 bytes)
+{
+    Q_UNUSED(bytes)
     m_receiveRateActive = true;
+
+    // 数据已由接收线程直接交给写盘线程; 这里只做界面提示
+    if (m_saveDir.isEmpty())
+        setSaveDir(defaultSaveDir());
 
     // UI 最多 200ms 更新一次, 避免每秒大量文件时反复刷控件
     if (!m_recvUiTimer.isValid() || m_recvUiTimer.elapsed() >= 200) {
@@ -174,25 +279,20 @@ void FileManagerPage::onRawDataReceived(const QString &fileName, const QByteArra
         ui.labelFileName->setText(fileName);
     }
 
-    // 落盘交给队列分批处理, 避免高速接收时界面卡顿
-    m_pendingFiles.enqueue({fileName, data});
-    if (m_saveTimer && !m_saveTimer->isActive())
-        m_saveTimer->start();
+    // 非采集时段: 收到数据后合并刷新一次文件表
+    if (!m_acquisitionActive && m_refreshTimer && !m_refreshTimer->isActive())
+        m_refreshTimer->start();
 }
 
-void FileManagerPage::processPendingSaves()
+void FileManagerPage::onUdpFileFinished(const QString &fileName, bool complete)
 {
-    constexpr int kMaxPerTick = 16;   // 每轮最多保存 16 个文件
+    Q_UNUSED(fileName)
+    Q_UNUSED(complete)
+    m_receiveRateActive = true;
 
-    int saved = 0;
-    while (!m_pendingFiles.isEmpty() && saved < kMaxPerTick) {
-        const PendingFile f = m_pendingFiles.dequeue();
-        saveReceivedFile(f.fileName, f.data);
-        ++saved;
-    }
-
-    if (m_pendingFiles.isEmpty() && m_saveTimer)
-        m_saveTimer->stop();
+    // 完整/残缺的详细日志由接收器与写盘线程输出, 这里只触发文件表刷新
+    if (!m_acquisitionActive && m_refreshTimer && !m_refreshTimer->isActive())
+        m_refreshTimer->start();
 }
 
 void FileManagerPage::onUdpReceiveProgress(const QString &fileName, qint64 received,
@@ -221,7 +321,7 @@ void FileManagerPage::onUdpReceiveProgress(const QString &fileName, qint64 recei
 void FileManagerPage::onUdpReceiveRate(qint64 bytesPerSec)
 {
     // 未进入接收状态且当前速率为 0 时不覆盖下载的速率显示;
-    // 一旦接收过, 持续每秒刷新 (含空闲后的 0), 与资源监视器一致
+    // 一旦接收过, 持续每秒刷新 (含空闲后的 0)
     if (!m_receiveRateActive && bytesPerSec <= 0)
         return;
 
@@ -233,69 +333,26 @@ void FileManagerPage::onUdpReceiveRate(qint64 bytesPerSec)
         ui.labelProgress->setText(QString::fromUtf8("接收进度:"));
     }
 
-    ui.labelSpeed->setText(QString::fromUtf8("速率: %1 KB/s")
-        .arg(bytesPerSec / 1024.0, 0, 'f', 1));
-}
+    // 与资源管理器复制对话框一致: 取最近 3 秒样本的滑动平均,
+    // 避免单秒瞬时值忽高忽低; 字节口径仍是文件载荷字节 (不含 UDP/IP 头),
+    // 与资源管理器统计的"文件字节/秒"一致。
+    m_rateSamples.enqueue(bytesPerSec);
+    while (m_rateSamples.size() > kRateSmoothSamples)
+        m_rateSamples.dequeue();
 
-QString FileManagerPage::saveReceivedFile(const QString &fileName,
-                                           const QByteArray &data)
-{
-    if (m_saveDir.isEmpty()) {
-        if (LogWidgets::instance())
-            LogWidgets::instance()->error(QString::fromUtf8("未选择保存文件夹, 无法保存: %1").arg(fileName));
-        return QString();
-    }
+    qint64 sampleSum = 0;
+    for (qint64 v : m_rateSamples)
+        sampleSum += v;
+    const double smoothed = static_cast<double>(sampleSum) / m_rateSamples.size();
 
-    QString filePath = dataDir().absoluteFilePath(fileName);
+    // 单位同样按 1024 进制: 达到 1 MB/s 显示 MB/s, 否则 KB/s,
+    // 与资源管理器的传输速率显示量级一致
+    constexpr double kMiB = 1024.0 * 1024.0;
+    const QString speedText = smoothed >= kMiB
+        ? QString::fromUtf8("%1 MB/s").arg(smoothed / kMiB, 0, 'f', 1)
+        : QString::fromUtf8("%1 KB/s").arg(smoothed / 1024.0, 0, 'f', 1);
 
-    if (QFile::exists(filePath)) {
-        QFileInfo fi(fileName);
-        QString base = fi.completeBaseName();
-        QString ext = fi.suffix();
-        int counter = 1;
-        do {
-            QString newName = QString("%1_%2.%3").arg(base).arg(counter++).arg(ext);
-            filePath = dataDir().absoluteFilePath(newName);
-        } while (QFile::exists(filePath));
-    }
-
-    QFile file(filePath);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(data);
-        file.close();
-
-        // 日志限流: 每个突发只记录首个文件, 高密度接收时每秒汇总一次
-        if (LogWidgets::instance()) {
-            if (!m_saveLogTimer.isValid()) {
-                m_saveLogTimer.start();
-                LogWidgets::instance()->info(QString::fromUtf8("收到文件: %1 (%2)")
-                    .arg(QFileInfo(filePath).fileName(), formatFileSize(data.size())));
-            } else if (m_saveLogTimer.elapsed() >= 1000) {
-                if (m_savedFileCount > 0) {
-                    LogWidgets::instance()->info(
-                        QString::fromUtf8("近 1 秒收到 %1 个文件, 共 %2")
-                            .arg(m_savedFileCount).arg(formatFileSize(m_savedBytes)));
-                }
-                m_savedFileCount = 0;
-                m_savedBytes     = 0;
-                m_saveLogTimer.restart();
-                LogWidgets::instance()->info(QString::fromUtf8("收到文件: %1 (%2)")
-                    .arg(QFileInfo(filePath).fileName(), formatFileSize(data.size())));
-            } else {
-                ++m_savedFileCount;
-                m_savedBytes += data.size();
-            }
-        }
-    } else {
-        if (LogWidgets::instance())
-            LogWidgets::instance()->error(QString::fromUtf8("保存文件失败: %1").arg(filePath));
-    }
-
-    // 合并刷新: 1 秒内连续落盘多个文件只重建一次本地表
-    if (m_refreshTimer && !m_refreshTimer->isActive())
-        m_refreshTimer->start();
-
-    return filePath;
+    ui.labelSpeed->setText(QString::fromUtf8("速率: %1").arg(speedText));
 }
 
 // ==================== 工具方法 ====================
@@ -316,7 +373,8 @@ void FileManagerPage::setSaveDir(const QString &path)
     ui.lineEditSaveDir->setText(QDir::toNativeSeparators(m_saveDir));
 
     emit saveDirChanged(m_saveDir);
-    refreshLocalFileList();
+    if (!m_acquisitionActive)
+        refreshLocalFileList();
 
     if (LogWidgets::instance())
         LogWidgets::instance()->info(QString::fromUtf8("保存目录: %1").arg(m_saveDir));
@@ -335,6 +393,9 @@ bool FileManagerPage::ensureSaveDirSelected()
 
 void FileManagerPage::on_btnChooseSaveDir_clicked()
 {
+    if (m_acquisitionActive)
+        return;   // 采集期间禁止弹文件对话框 (会阻塞 GUI 线程)
+
     QString start = m_saveDir.isEmpty() ? QDir::homePath() : m_saveDir;
     QString dir = QFileDialog::getExistingDirectory(
         this, QString::fromUtf8("选择保存文件夹"), start,
@@ -420,6 +481,9 @@ void FileManagerPage::on_btnRemoteSearch_clicked()
 
 void FileManagerPage::on_btnRefreshAll_clicked()
 {
+    if (m_acquisitionActive)
+        return;   // 采集期间禁止同步扫描目录
+
     if (!ensureSaveDirSelected())
         return;
     refreshLocalFileList();
@@ -427,6 +491,9 @@ void FileManagerPage::on_btnRefreshAll_clicked()
 
 void FileManagerPage::on_btnLocalSearch_clicked()
 {
+    if (m_acquisitionActive)
+        return;   // 采集期间禁止同步扫描目录
+
     if (!ensureSaveDirSelected())
         return;
 
@@ -481,6 +548,7 @@ void FileManagerPage::on_btnDownload_clicked()
 
     // 下载速率显示接管速率标签, 接收速率不再覆盖
     m_receiveRateActive = false;
+    m_rateSamples.clear();   // 丢弃上一次接收的平滑样本, 避免干扰后续显示
 
     // 下载进度条按字节计量: 先按 1 GiB 初始化,
     // 收到文件大小后由 AppController 调整为 min(文件大小, 1 GiB)

@@ -15,6 +15,8 @@
 #include "comm_types.h"
 
 class UdpReceiver;
+class UdpSaveWorker;
+class UdpCaptureDiag;
 class QThread;
 
 class DeviceController : public QObject
@@ -37,6 +39,51 @@ public:
 
     /// @brief 启动 UDP 文件接收 (绑定端口, 默认 8080; 幂等)
     void startUdpReceiver(quint16 port = 8080);
+
+    /// @brief 立即冲刷 UDP 接收器中不足一个块大小的残余数据 (停止采集时调用)
+    ///        冲刷完成后自动请求写盘队列排空通知 (udpWriteDrained)
+    void flushUdpReceiver();
+
+    // ---- UDP 落盘配置 ----
+
+    /// @brief 设置 UDP 落盘目录 (接收线程直接写入该目录, 不经过 GUI 线程)
+    void setUdpSaveDir(const QString &dir);
+
+    /// @brief 设置裸数据落盘块大小 (64 MiB~8 GiB, 默认 8 GiB)
+    void setUdpBlockSize(qint64 bytes);
+
+    /// @brief 设置接收缓冲池块数 (2~8, 默认 2); 内存上界 = 块数×块大小
+    void setUdpBufferCount(int count);
+
+    /// @brief 写盘队列积压上限 (字节, 默认 2 GiB); 超过后丢弃并计入 rejected
+    void setUdpQueueLimit(qint64 bytes);
+
+    /// @brief 磁盘剩余空间下限 (字节, 默认 10 GiB); 低于该值时暂停落盘
+    void setUdpMinFreeBytes(qint64 bytes);
+
+    /// @brief 请求写盘队列排空后发出 udpWriteDrained (停止采集时使用)
+    void requestUdpWriteDrain();
+
+    /// @brief 释放接收乒乓缓冲占用的内存 (写盘排空后调用; 下次 START 重新预分配)
+    void releaseUdpBuffers();
+
+    // ---- 逐包诊断 (ADC:START / ADC:STOP 边界) ----
+
+    /// @brief 配置逐包诊断
+    /// @param traceEnabled    是否生成逐包二进制 sidecar
+    /// @param reorderWindowMs 乱序等待窗口 (缺口在此之后才判 MISSING_FINAL)
+    /// @param ringBytes       追踪环形队列字节数 (0=保持默认)
+    void setUdpDiagConfig(bool traceEnabled, int reorderWindowMs, qint64 ringBytes);
+
+    /// @brief 开始一轮 ADC 采集诊断 (在 ADC:START 下发前调用)
+    void beginUdpDiagnostics();
+
+    /// @brief 结束诊断 (写盘排空后调用, 生成最终摘要/sidecar 收尾)
+    void endUdpDiagnostics();
+
+    /// @brief 启动时合成包自测结果 (装配完成后写入日志)
+    const QString &udpDiagSelfTestReport() const { return m_diagSelfTestReport; }
+    bool udpDiagSelfTestOk() const { return m_diagSelfTestOk; }
 
 public slots:
     // ========================================================================
@@ -72,6 +119,9 @@ public slots:
                              const QList<int> &fileNumbers);
     void sendTransmitControl(const QString &mode);
     void sendRawCommand(const QString &line);   ///< 发送任意「标签:数据」文本命令 (射频参数等)
+
+    /// @brief 1Hz 轮询板端 ADC 运行状态 (points/packets), 不等待回执/不刷 TX 日志
+    void sendAdcStatusQuery();
 
     /// @brief 启动 X\X RS-232 回读窗口 (发送/查询后调用; 收到数据即续期, 空闲 5 秒结束)
     void beginRs232Readback();
@@ -176,7 +226,28 @@ signals:
     // ========================================================================
     // UDP 文件接收 (远程设备文件经 UDP 下发)
     // ========================================================================
-    void rawFileReceived(const QString &fileName, const QByteArray &data);
+
+    /// @brief 裸数据块已交给写盘线程 (只带元信息, 数据不再经过 GUI 线程)
+    void rawFileReceived(const QString &fileName, qint64 bytes);
+
+    /// @brief 结构化文件收尾 (complete=false 表示已标记为 .incomplete)
+    void udpFileFinished(const QString &fileName, bool complete);
+
+    /// @brief 写盘队列已排空 (队列空 + 静默 500ms), 停止采集后据此刷新文件表
+    void udpWriteDrained();
+
+    /// @brief 写盘线程日志/统计 (isError=true 时按错误级别显示)
+    void udpSaveLog(const QString &message, bool isError);
+
+    /// @brief 逐包诊断每秒摘要 (ADC TRACE ...)
+    void udpDiagSummary(const QString &summary);
+    /// @brief 逐包诊断日志/首个缺口告警
+    void udpDiagLog(const QString &message, bool isError);
+
+    /// @brief 链路曲线: 板端 ADC 运行状态 (ADC:STATUS? 的 points/packets 等)
+    void adcStatusReceived(const QVariantMap &status);
+    /// @brief 链路曲线: 上位机每秒接收采样 (已收最高帧号/完整帧号/缺片)
+    void udpLinkSample(const QVariantMap &sample);
 
     /// @brief UDP 接收进度 (totalBytes < 0 表示总大小未知)
     void udpReceiveProgress(const QString &fileName, qint64 received,
@@ -191,5 +262,12 @@ private:
     std::unique_ptr<ClientModule> m_client;
     UdpReceiver *m_udp = nullptr;   ///< 运行在独立接收线程
     QThread     *m_udpThread = nullptr; ///< UDP 接收线程
+    std::unique_ptr<UdpSaveWorker> m_saveWorker; ///< 独立写盘线程 (有界队列)
+    std::unique_ptr<UdpCaptureDiag> m_diag;      ///< 逐包追踪/丢失定位
+    QString m_udpSaveDir;                        ///< UDP 落盘目录 (诊断 sidecar 用)
+    QString m_diagSelfTestReport;                ///< 合成包自测结果
+    bool    m_diagSelfTestOk = false;
+    qint64 m_udpBlockSize = 8LL * 1024 * 1024 * 1024;  ///< 裸数据落盘块大小
+    int    m_udpBufferCount = 2;                        ///< 接收缓冲池块数
     bool m_connected = false;       ///< TCP 连接状态
 };

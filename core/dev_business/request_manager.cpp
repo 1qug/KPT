@@ -225,7 +225,8 @@ void RequestManager::sendCommand(
         const std::string &tag,
         const std::string &data,
         std::function<void(comm::ErrorCode, const std::string &)> callback,
-        int timeoutMs)
+        int timeoutMs,
+        bool logTx)
 {
     std::string line = m_proto->buildCommandPayload(tag, data) + "\r\n";
     QByteArray bytes(line.data(), static_cast<int>(line.size()));
@@ -243,7 +244,7 @@ void RequestManager::sendCommand(
     if (onSendToDevice) onSendToDevice(pkt::wrap(pkt::TYPE_COMMAND, 0, bytes));
 
     // 日志不打印完整载荷 (命令内容可能很长), 超长时截断
-    if (onLog) {
+    if (logTx && onLog) {
         std::string body = line.substr(0, line.size() - 2);  // 去掉末尾 \r\n
         constexpr size_t MAX_LOG = 200;
         if (body.size() > MAX_LOG) {

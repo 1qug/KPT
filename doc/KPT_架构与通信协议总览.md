@@ -184,13 +184,50 @@ UI 操作
 
 ```text
 UDP 数据报
-  → UdpReceiver::dispatchDatagram
-      ├─ 首 2 字节 0xA5A5 → 数据块按 transferId/offset 缓存
-      ├─ file_start → 建会话
-      ├─ file_end   → 按 offset 拼接 → onFile(fileName, data)
-      └─ 其他       → 按裸数据保存
-  → DeviceController::rawFileReceived → FileManagerPage
+  → UdpReceiver::dispatchDatagram            (独立接收线程)
+      ├─ 首 2 字节 0xA5A5 且 CRC 通过 → 按 transferId/offset 边收边写
+      ├─ 首 2 字节 0xA5A5 但校验失败 → 回落为裸数据 (避免误吞)
+      ├─ file_start → 写盘线程创建 <name>.part
+      ├─ file_end   → 计算缺块: 完整改名 <name>, 残缺改名 <name>.incomplete
+      │              并写 <name>.missing.txt
+      └─ 其他       → 固定缓冲池 (默认 2×8 GiB, BufferCount 2~8)
+                      满块 / 空闲 200ms / 单块驻留 10s 时整块 move 给写线程
+  → UdpSaveWorker (独立写盘线程, 有界队列 + 直写)   ← 不经过 GUI 线程
+  → 仅元信息信号 (rawFileReceived / udpFileFinished / udpSaveLog)
+    → FileManagerPage (界面提示/文件表刷新)
 ```
+
+写盘链路要点：接收线程直接把数据交给写盘线程（`UdpSaveWorker::enqueue*`），
+GUI 线程只接收元信息；队列按字节数有界（默认 2 GiB），磁盘剩余空间低于阈值
+（默认 10 GiB）时暂停落盘并告警，避免磁盘慢于网络时内存无界增长。
+
+**逐包追踪与丢失定位（`UdpCaptureDiag`，DSP40 应用头 version=5）**
+
+```text
+ADC:START → beginUdpDiagnostics (接收线程打开 sidecar、清零计数)
+  UdpReceiver 每收到一个原始数据报:
+    → 解析 64 B 应用头 (magic 0x5A5A, 大端)
+    → 校验 payload/fragment_total/fragment_number/frame_offset/packet_count/flags
+    → 以 (capture_id, config_seq, frame_number, fragment_number) 去重/判乱序
+    → 环形队列写 128 B 逐包记录 (接收线程不做磁盘 IO)
+  ADC:STOP 且写盘排空 → endUdpDiagnostics
+    → 乱序窗口 (默认 2000ms) 过后仍缺的片生成合成 MISSING_FINAL 行
+    → blocks.csv (块号→文件名/字节/包数/queued/written) + summary.txt
+```
+
+- 状态：`IN_ORDER / GAP_PENDING / REORDERED / DUPLICATE / MISSING_FINAL /
+  INVALID_HEADER / SOURCE_ERROR / TRACE_OVERFLOW`；到达倒退只算乱序，窗口结束才判丢。
+- 每秒日志：`ADC TRACE capture=... cfg=... socket=... valid=... buffered=...
+  emitted=... queued=... written=... pending_bytes=... gap_pending=...
+  missing_final=... duplicate=... reordered=... first_gap=(frame,frag)`。
+- sidecar 目录：`<保存目录>/kpt_trace/run_<时间>_capture<id>_cfg<id>/`
+  （`packets.bin` + `blocks.csv` + `summary.txt`）；用
+  `python tools/udp_trace_to_csv.py <run_dir>` 转成逐包 CSV。
+- `trace_overflow>0` 表示追踪队列溢出，该轮逐包追踪不可信（阶段计数仍可用）。
+- 启动时会用合成包头自测解析/乱序/缺片/重复/换配置/尾帧/flags，结果写入 UDP 日志
+  （`ADC DIAG SELFTEST pass=... fail=...`）。
+- 配置（config.ini）：`UDP/TraceEnabled`（默认 1）、`UDP/ReorderWindowMs`
+  （默认 2000）、`UDP/TraceRingMb`（默认 64）。
 
 ### 1.6 业务状态机（单工锁）
 
@@ -365,7 +402,23 @@ A5 A5 00 00 00 07 00 00 00 00 00 00 00 00 00 00 10 00 <4096 字节数据> <CRC32
 file_end 7\r\n
 ```
 
-**裸数据兼容**：首 2 字节非 `0xA5A5`、首词不是 `file_start`/`file_end` 的数据报，按一个完整文件保存为 `udp_<时间戳>.txt/.dat`。
+**裸数据兼容**：首 2 字节非 `0xA5A5`、首词不是 `file_start`/`file_end` 的数据报按裸数据接收；
+若首 2 字节是 `0xA5A5` 但 CRC 校验失败，同样回落为裸数据，避免真实数据以 `A5 A5` 开头时被吞掉。
+裸数据按**固定缓冲池**轮转（默认 2 块 × 8 GiB，`BufferCount` 可配 2~8；满块、空闲 200ms 或
+单块驻留 10s 时落盘），保存为 `udp_<时间戳>_<序号>.dat`。
+
+缓冲池采用显式所有权（参考 ZeroMQ `dbuffer`、libcubeb triple buffer、HydraSDR buffer pool 的
+固定块+指针/所有权交换思路）：
+
+```text
+接收线程从池取一块装填 → 整块 move 给写盘线程 (池中少一块)
+  → 写线程写完/失败后 move 回池 (onBlockReturned) → 清空复用
+池空: 首次等待一小段时间; 仍无空闲则进入"饥饿"状态, 后续报文快速丢弃
+      (UDP RX 日志 starv / starv_bytes), 不再逐包等待
+```
+
+内存严格 ≤ `BufferCount × BlockSize`（默认 16 GiB），不会再出现"写线程未写完时
+写时复制偷偷再分配一块"导致的内存失控。`BufferCount` 与块大小需按目标机内存配置。
 
 ### P5 — 收发模块 SPI 写帧协议
 

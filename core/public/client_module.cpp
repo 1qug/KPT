@@ -197,6 +197,7 @@ void ClientModule::uploadWaveformFiles(const std::vector<std::vector<uint8_t>> &
 void ClientModule::sendTransmitControl(const std::string &mode) { m->biz.sendTxCommand(mode); }
 // sendRawCommand —— 发送任意「标签:数据」文本命令 (射频参数等)，[L4 → 文本行路径]
 void ClientModule::sendRawCommand(const std::string &line) { m->biz.sendRawCommand(line); }
+void ClientModule::sendRawCommandNoWait(const std::string &line) { m->biz.sendRawCommandNoWait(line); }
 // beginRs232Readback —— 启动 X\X RS-232 回读窗口 (收到数据即续期, 空闲 5s 结束)
 void ClientModule::beginRs232Readback() { m->biz.beginRs232Readback(); }
 // queryNetworkConfig —— 查询设备网络配置，[L4 → TCP 命令通道]
@@ -271,6 +272,11 @@ void ClientModule::onDeviceEvent(comm::EventCallback cb)             { m->biz.on
 void ClientModule::onNetworkConfig(std::function<void(bool, const std::string&, const std::string&)> cb) {
     m->biz.onNetworkConfig = std::move(cb);
 }
+// onAdcStatus —— 注册 ADC 运行状态回执回调，[L4 → 板端 points/packets 累计计数出口]
+void ClientModule::onAdcStatus(std::function<void(const comm::AdcStatusInfo &)> cb) {
+    m->biz.onAdcStatus = std::move(cb);
+}
+
 // onCattRead —— 注册 C 频段读衰减回执回调，[L4 → C 频段读衰减回执出口]
 void ClientModule::onCattRead(std::function<void(int, double, double)> cb) {
     m->biz.onCattRead = std::move(cb);

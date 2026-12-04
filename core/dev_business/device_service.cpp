@@ -57,6 +57,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 #include <QTimer>
 #include <algorithm>
@@ -223,6 +224,57 @@ bool parseCattReadLine(const std::string &line, int &channel,
     if (!ok) return false;
     rfDb = m.captured(2).toDouble();
     ifDb = m.captured(3).toDouble();
+    return true;
+}
+
+/// @brief 解析 ADC 运行状态回执:
+///        "ADC rc=0 status=0x00000031 error=0 net=0x1 cfg_seq=4 capture=0
+///         F=1000000 N=50000 mode=1 points=0 packets=0"
+///        字段顺序不敏感; 数值支持 0x 前缀。
+/// @return true = 该行确为 ADC 状态回执 (含 rc 字段)
+bool parseAdcStatusLine(const std::string &line, comm::AdcStatusInfo &out)
+{
+    const QString s = QString::fromStdString(line).trimmed();
+    if (!s.startsWith(QStringLiteral("ADC "), Qt::CaseInsensitive))
+        return false;
+    if (!s.contains(QStringLiteral("rc=")))
+        return false;
+
+    QHash<QString, QString> kv;
+    const QStringList tokens =
+        s.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    for (const QString &t : tokens) {
+        const int eq = t.indexOf(QLatin1Char('='));
+        if (eq <= 0)
+            continue;
+        kv.insert(t.left(eq).toLower(), t.mid(eq + 1));
+    }
+    if (!kv.contains(QStringLiteral("rc")))
+        return false;
+
+    auto toU64 = [&](const QString &key) -> quint64 {
+        const QString v = kv.value(key);
+        if (v.isEmpty())
+            return 0;
+        bool ok = false;
+        const quint64 n = v.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)
+            ? v.mid(2).toULongLong(&ok, 16)
+            : v.toULongLong(&ok, 10);
+        return ok ? n : 0;
+    };
+
+    out.rc      = int(toU64(QStringLiteral("rc")));
+    out.status  = quint32(toU64(QStringLiteral("status")));
+    out.error   = quint32(toU64(QStringLiteral("error")));
+    out.net     = quint32(toU64(QStringLiteral("net")));
+    out.cfgSeq  = quint32(toU64(QStringLiteral("cfg_seq")));
+    out.capture = quint32(toU64(QStringLiteral("capture")));
+    out.F       = toU64(QStringLiteral("f"));
+    out.N       = toU64(QStringLiteral("n"));
+    out.mode    = int(toU64(QStringLiteral("mode")));
+    out.points  = toU64(QStringLiteral("points"));
+    out.packets = toU64(QStringLiteral("packets"));
+    out.valid   = true;
     return true;
 }
 
@@ -536,6 +588,23 @@ void DeviceService::onTextLineReceived(const QByteArray &line)
                        " RF=" + QString::number(rfDb, 'f', 2).toStdString() +
                        "dB IF=" + QString::number(ifDb, 'f', 2).toStdString() + "dB");
             if (onCattRead) onCattRead(channel, rfDb, ifDb);
+            return;
+        }
+    }
+
+    // ADC 运行状态回执拦截 (1Hz 轮询): 不进入 RequestManager, 直接回调给界面画板端曲线
+    {
+        comm::AdcStatusInfo st;
+        if (parseAdcStatusLine(line.toStdString(), st)) {
+            commandLog(QString("ADC状态: rc=%1 status=0x%2 error=%3 capture=%4 cfg=%5 "
+                               "F=%6 N=%7 points=%8 packets=%9")
+                           .arg(st.rc)
+                           .arg(st.status, 8, 16, QLatin1Char('0'))
+                           .arg(st.error).arg(st.capture).arg(st.cfgSeq)
+                           .arg(qulonglong(st.F)).arg(qulonglong(st.N))
+                           .arg(qulonglong(st.points)).arg(qulonglong(st.packets))
+                           .toStdString());
+            if (onAdcStatus) onAdcStatus(st);
             return;
         }
     }
@@ -944,6 +1013,17 @@ void DeviceService::sendTxCommand(const std::string &mode)
 // 支持多行 (以 \n 分隔, 行尾 \r 忽略), 每行形如 "标签 数据"。
 // 响应经 RequestManager 按标签 FIFO 匹配, 命中后在此记录到日志。
 // ---------------------------------------------------------------------------
+void DeviceService::sendRawCommandNoWait(const std::string &text)
+{
+    size_t pos = text.find(' ');
+    const std::string tag  = (pos == std::string::npos) ? text : text.substr(0, pos);
+    const std::string data = (pos == std::string::npos) ? std::string() : text.substr(pos + 1);
+    if (tag.empty())
+        return;
+    // nullptr=不注册 pending; logTx=false=不刷命令日志
+    m_rm->sendCommand(tag, data, nullptr, 0, false);
+}
+
 void DeviceService::sendRawCommand(const std::string &text)
 {
     size_t start = 0;

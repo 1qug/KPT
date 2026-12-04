@@ -68,9 +68,10 @@ public:
     /// @param data      数据部分 (逗号分隔位置字段, 可为空)
     /// @param callback  响应回调 (ErrorCode + data 字符串), nullptr=fire-and-forget
     /// @param timeoutMs 超时时间 (ms)
+    /// @param logTx     是否把 "TX: ..." 写入命令日志 (高频轮询命令可关闭)
     void sendCommand(const std::string &tag, const std::string &data,
                      std::function<void(comm::ErrorCode, const std::string &)> callback = nullptr,
-                     int timeoutMs = 5000);
+                     int timeoutMs = 5000, bool logTx = true);
 
     // ========================================================================
     // 回调钩子 — 由 DeviceService 在装配时设置

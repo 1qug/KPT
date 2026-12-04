@@ -218,6 +218,7 @@
     <ClCompile Include="UI\FunctionManager\RadioFrequencyPage.cpp" />
     <ClCompile Include="UI\FunctionManager\ChassisControlPage.cpp" />
     <ClCompile Include="UI\FunctionManager\AdcControlPage.cpp" />
+    <ClCompile Include="UI\FunctionManager\AdcLinkMonitorPage.cpp" />
     <ClCompile Include="ui_business\AppController.cpp" />
     <ClCompile Include="ui_business\AuthController.cpp" />
     <ClCompile Include="sqlite\DbManager.cpp" />
@@ -240,6 +241,8 @@
     <ClCompile Include="core\dev_business\request_manager.cpp" />
     <ClCompile Include="core\transport\tcp_channel.cpp" />
     <ClCompile Include="core\transport\udp_receiver.cpp" />
+    <ClCompile Include="core\transport\udp_save_worker.cpp" />
+    <ClCompile Include="core\transport\udp_capture_diag.cpp" />
     <ClCompile Include="core\dev_business\transfer_engine.cpp" />
     <ClCompile Include="core\protocol\unified_protocol.cpp" />
   </ItemGroup>
@@ -247,6 +250,7 @@
     <QtMoc Include="UI\FunctionManager\RadioFrequencyPage.h" />
     <QtMoc Include="UI\FunctionManager\ChassisControlPage.h" />
     <QtMoc Include="UI\FunctionManager\AdcControlPage.h" />
+    <QtMoc Include="UI\FunctionManager\AdcLinkMonitorPage.h" />
     <QtMoc Include="ui_business\AppController.h" />
     <QtMoc Include="ui_business\AuthController.h" />
     <ClInclude Include="sqlite\DbManager.h" />
@@ -270,6 +274,8 @@
     <QtMoc Include="core\dev_business\request_manager.h" />
     <QtMoc Include="core\transport\tcp_channel.h" />
     <QtMoc Include="core\transport\udp_receiver.h" />
+    <ClInclude Include="core\transport\udp_save_worker.h" />
+    <ClInclude Include="core\transport\udp_capture_diag.h" />
     <ClInclude Include="core\transport\packet_framing.h" />
     <ClInclude Include="core\utils\token_bucket.h" />
     <ClInclude Include="core\dev_business\transfer_engine.h" />

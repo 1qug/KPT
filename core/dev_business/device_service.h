@@ -84,6 +84,9 @@ public:
                              const std::vector<int> &fileNumbers);
     void sendTxCommand(const std::string &mode);   ///< 发射控制 (continuous/stop/single, 附本地时间戳)
     void sendRawCommand(const std::string &line);  ///< 通用文本命令 (已含「标签:数据」格式, 支持多行)
+
+    /// @brief 发送但不等回执、不写 TX 日志 (高频轮询如 ADC:STATUS? 使用)
+    void sendRawCommandNoWait(const std::string &line);
     /// 启动 X\X RS-232 回读窗口: 收到任意文本行即重新计时, 连续 5 秒无新数据后结束
     void beginRs232Readback();
 
@@ -146,6 +149,7 @@ public:
     std::function<void(bool isQuery, const std::string &field,
                        const std::string &value)>  onNetworkConfig; ///< 网络配置回执 (CONFig 查询/下发)
     std::function<void(int channel, double rfDb, double ifDb)> onCattRead; ///< C 频段读衰减回执 (通道/射频衰减/中频衰减)
+    std::function<void(const comm::AdcStatusInfo &)> onAdcStatus; ///< ADC 运行状态回执 (points/packets 累计计数)
 
 private:
     // ========================================================================

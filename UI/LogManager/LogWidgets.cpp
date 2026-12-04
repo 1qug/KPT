@@ -159,10 +159,16 @@ void LogWidgets::installLogContextMenu(QTextEdit* edit)
         selectAllAction->setShortcut(QKeySequence::SelectAll);
         selectAllAction->setShortcutVisibleInContextMenu(true);
 
+		QAction* deleteAllAction = menu.addAction(QStringLiteral("删除"));
+        deleteAllAction->setShortcut(QKeySequence::Delete);
+        deleteAllAction->setShortcutVisibleInContextMenu(true);
+
         QAction* chosen = menu.exec(edit->mapToGlobal(pos));
         if (chosen == copyAction)
             edit->copy();
         else if (chosen == selectAllAction)
             edit->selectAll();
+        else if (chosen == deleteAllAction)
+			edit->clear();
     });
 }

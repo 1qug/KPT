@@ -336,6 +336,13 @@
            </widget>
           </item>
           <item>
+           <widget class="QPushButton" name="btn_Adc28_Open">
+            <property name="text">
+             <string>打开28V电流</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <spacer name="horizontalSpacer_Current">
             <property name="orientation">
              <enum>Qt::Horizontal</enum>

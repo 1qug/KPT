@@ -118,6 +118,9 @@ public:
     /// @param line  已格式化命令行, 形如 "标签:数据"; 支持多行 (\n 分隔)
     void sendRawCommand(const std::string &line);
 
+    /// @brief 发送但不等待回执、不写 TX 日志 (高频轮询命令)
+    void sendRawCommandNoWait(const std::string &line);
+
     /// @brief 启动 X\X RS-232 回读窗口: 收到任意文本行即重新计时, 连续 5 秒无新数据后结束
     void beginRs232Readback();
 
@@ -217,6 +220,9 @@ public:
     /// @param rfDb    射频衰减 (dB)
     /// @param ifDb    中频衰减 (dB)
     void onCattRead(std::function<void(int channel, double rfDb, double ifDb)> cb);
+
+    /// @brief 注册 ADC 运行状态回执回调 (ADC:STATUS? / ADC:STOP 的 "ADC rc=..." 行)
+    void onAdcStatus(std::function<void(const comm::AdcStatusInfo &)> cb);
 
 private:
     struct Impl;
